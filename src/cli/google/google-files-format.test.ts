@@ -84,21 +84,31 @@ it('keeps the next-rows line whole, so a tab name cannot close the fence or forg
 it('sends an unquoted long ID with its exact digits, so upsert cannot match another row', async () => {
   const client = new RuntimeClient(tmpdir(), 1_000, null, null)
   const call = vi.spyOn(client, 'call').mockRejectedValue(new Error('sent'))
-  const flags = new Map([
-    ['ref', 'sheet-1'],
-    ['key', 'SKU'],
-    ['values', '[[9007199254740993,7],[-9007199254740993,1.5]]']
-  ])
-  await expect(
-    GOOGLE_FILES_HANDLERS['sheets upsert']({ flags, client, cwd: tmpdir(), json: true })
-  ).rejects.toThrow('sent')
-  expect(call).toHaveBeenCalledWith(
-    'google.sheets.upsert',
-    expect.objectContaining({
-      values: [
+  const cases: [string, unknown[][]][] = [
+    [
+      '[[9007199254740993,7],[-9007199254740993,1.5]]',
+      [
         ['9007199254740993', 7],
         ['-9007199254740993', 1.5]
       ]
-    })
-  )
+    ],
+    ['[[9007199254740993.0,7]]', [['9007199254740993', 7]]],
+    ['[[9.007199254740993e15,7]]', [['9007199254740993', 7]]],
+    ['[[-9.007199254740993e15,1.5]]', [['-9007199254740993', 1.5]]]
+  ]
+  for (const [values, expected] of cases) {
+    call.mockClear()
+    const flags = new Map([
+      ['ref', 'sheet-1'],
+      ['key', 'SKU'],
+      ['values', values]
+    ])
+    await expect(
+      GOOGLE_FILES_HANDLERS['sheets upsert']({ flags, client, cwd: tmpdir(), json: true })
+    ).rejects.toThrow('sent')
+    expect(call).toHaveBeenCalledWith(
+      'google.sheets.upsert',
+      expect.objectContaining({ values: expected })
+    )
+  }
 })

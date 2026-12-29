@@ -53,12 +53,26 @@ async function body(flags: Flags, cwd: string): Promise<string> {
   return (await readTextOrFileFlag(flags, cwd, 'body', true)) ?? ''
 }
 
-/** JSON numbers round past 2^53, so a longer ID keeps its typed digits as text. */
+/** JSON numbers round past 2^53, so a longer integer ID keeps its typed digits as text. */
 function exactInteger(_key: string, value: unknown, context?: { source?: string }): unknown {
   const source = context?.source ?? ''
-  return typeof value === 'number' && !Number.isSafeInteger(value) && /^-?\d+$/.test(source)
-    ? source
-    : value
+  if (typeof value !== 'number' || Number.isSafeInteger(value)) {
+    return value
+  }
+  const parts = /^(-?)(\d+)(?:\.(\d+))?(?:[eE]([+-]?\d+))?$/.exec(source)
+  if (!parts) {
+    return value
+  }
+  const digits = parts[2] + (parts[3] ?? '')
+  const point = parts[2].length + Number(parts[4] ?? 0)
+  if (point < 0 || point > 10_000 || /[^0]/.test(digits.slice(point))) {
+    return value
+  }
+  const integer = digits
+    .padEnd(point, '0')
+    .slice(0, point)
+    .replace(/^0+(?=\d)/, '')
+  return `${parts[1]}${integer || '0'}`
 }
 
 async function values(flags: Flags, cwd: string): Promise<unknown[][]> {
